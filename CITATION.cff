@@ -1,0 +1,45 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite the article below."
+title: "PI-GT: Digital-twin-assisted physics-informed graph transformer for induction-motor fault diagnosis"
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/haraprasad-badajena/PI-GT"
+authors:
+  - family-names: Badajena
+    given-names: Haraprasad
+    affiliation: "Indian Institute of Technology Kharagpur"
+    orcid: "https://orcid.org/0009-0009-4351-6115"
+  - family-names: Nutenki
+    given-names: Ratnakar
+    affiliation: "Indian Institute of Technology Kharagpur"
+  - family-names: Chakraborty
+    given-names: Bivash
+    affiliation: "Indian Institute of Technology Kharagpur"
+  - family-names: Jenamani
+    given-names: Mamata
+    affiliation: "Indian Institute of Technology Kharagpur"
+  - family-names: Routray
+    given-names: Aurobinda
+    affiliation: "Indian Institute of Technology Kharagpur"
+  - family-names: Yuvaraj
+    given-names: T. P.
+    affiliation: "GAIL (India) Limited"
+preferred-citation:
+  type: article
+  title: "Digital-Twin-Assisted Physics-Informed Graph Transformer for Multi-Fault Diagnosis of Induction Motors Under Unseen Loads"
+  journal: "IEEE Transactions on Industry Applications"
+  year: 2026
+  status: submitted
+  authors:
+    - family-names: Badajena
+      given-names: Haraprasad
+    - family-names: Nutenki
+      given-names: Ratnakar
+    - family-names: Chakraborty
+      given-names: Bivash
+    - family-names: Jenamani
+      given-names: Mamata
+    - family-names: Routray
+      given-names: Aurobinda
+    - family-names: Yuvaraj
+      given-names: T. P.

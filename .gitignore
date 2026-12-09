@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+# local run outputs (the logs of the paper are under results/dataset_a/)
+results/*.jsonl
+results/*.csv
+!results/dataset_a/
