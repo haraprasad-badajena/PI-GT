@@ -11,36 +11,11 @@ Each metric is computed on the pooled test predictions of one seed (all folds), 
   python scripts/score.py results/dataset_a/res_ext_pigt.jsonl
   python scripts/score.py results/dataset_a/*.jsonl --per-seed per_seed.csv
 """
-import argparse, json, os
-import numpy as np
+import argparse, os, sys
 import pandas as pd
-from sklearn.metrics import balanced_accuracy_score as bacc, f1_score
 
-CLASSES = ['healthy', 'brb', 'ber', 'inner', 'outer', 'ball']
-T1 = np.array([0, 1, 2, 0, 0, 0]); T2 = np.array([0, 1, 1, 0, 0, 0]); T3 = np.array([0, 1, 1, 2, 2, 2])
-
-
-def n_folds(split):
-    return 1 if split.startswith('extrap') else 5
-
-
-def score(files, y):
-    rows = [json.loads(l) for f in files for l in open(f)]
-    P = pd.DataFrame(rows)
-    for col, default in [('split', 'load5'), ('snr', 'clean'), ('ablation', '')]:   # ablation logs have no split/snr
-        P[col] = P[col].fillna(default) if col in P else default
-    P['method'] = np.where(P['ablation'] != '', P['method'] + '/' + P['ablation'], P['method'])
-    out = []
-    for (m, sp, sn, s), g in P.groupby(['method', 'split', 'snr', 'seed']):
-        g = g.drop_duplicates('fold', keep='last')
-        if g.fold.nunique() < n_folds(sp):
-            continue
-        te = np.concatenate(g.te.values); pr = np.concatenate(g.pred.values); t = y[te]
-        r = dict(method=m, split=sp, snr=sn, seed=s, T1=bacc(T1[t], T1[pr]), T2=bacc(T2[t], T2[pr]), T3=bacc(T3[t], T3[pr]),
-                 T4=f1_score(t, pr, average='macro'), acc=(t == pr).mean())
-        r.update({f'rec_{c}': (pr[t == i] == i).mean() for i, c in enumerate(CLASSES)})
-        out.append(r)
-    return pd.DataFrame(out)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from pigt.metrics import CLASSES, score_logs          # noqa: E402
 
 
 def main():
@@ -50,7 +25,7 @@ def main():
     ap.add_argument('--per-seed', default='', help='also write the per-seed scores to this CSV')
     a = ap.parse_args()
     y = pd.read_csv(a.meta).cls.map({c: i for i, c in enumerate(CLASSES)}).values
-    D = score(a.logs, y)
+    D = score_logs(a.logs, y)
     if a.per_seed:
         D.to_csv(a.per_seed, index=False)
     agg = {f'{k}_{f}': (k, f) for k in ['T1', 'T2', 'T3', 'T4', 'acc'] for f in ['mean', 'std']}

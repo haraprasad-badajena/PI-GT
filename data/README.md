@@ -22,6 +22,21 @@ the healthy records (taken on another oscilloscope channel), FIR low-pass and de
 All graph features are levels in dB relative to the fitted fundamental (gain-invariant); the rotor node also holds
 100 s and fr/25. The raw current recordings are not included.
 
+## Digital twin (`digital_twin/`)
+
+Features of the coupled-circuit digital twin of the same motor (Section II of the paper), computed with
+`scripts/extract_dt_features.py` from the 50-Hz DT runs: six conditions x 23 loads = 138 runs of 10 s at 5 kHz,
+each of the three phases treated as a separate record (414 records, 69 per class), decimated to 1666.7 Hz and cut
+into nine views like the measurements. The stored DT currents are quantised to 32 amplitude levels.
+
+| File | Content |
+|---|---|
+| `digital_twin/features_9views.npz` | `G` (414, 9, 19, 8), `OP` (414, 9, 4), `H` (414, 9, 106), as for Dataset A |
+| `digital_twin/meta.csv` | `cls`, `load` (kW, 0 = no load), `phase` (0 = R, 1 = Y, 2 = B) |
+
+These rows enter PI-GT only through DT-measurement fusion (`configs/pigt_dataset_a_dt.yaml`). The DT simulator
+and its raw outputs are not part of this repository.
+
 ## Public datasets used in the paper
 
 * Dataset B: Paderborn University bearing dataset (KAt-DataCenter), C. Lessmeier et al., PHME 2016,
@@ -29,4 +44,15 @@ All graph features are levels in dB relative to the fitted fundamental (gain-inv
 * Dataset C: A. E. Treml et al., "Experimental database for detecting and diagnosing rotor broken bar in a
   three-phase induction motor," IEEE DataPort, 2020, doi:10.21227/fmnm-bn95.
 
-They are not redistributed here; download them from the sources above.
+They are not redistributed here. To run PI-GT on them or on your own recordings:
+
+1. Download the data from the sources above and read each stator-current record into a 1-D array (one phase).
+2. Set the motor in a YAML file like `configs/motor_example_60hz.yaml` (sampling rate after resampling, search
+   ranges of the supply and rotor frequencies, pole pairs, bearing defect-frequency factors) and, for a supply
+   other than 50 Hz, `F1_NOMINAL` in `pigt/graph.py`.
+3. Extract features with `pigt.features.record_features(x, n_views=9, cfg=motor_config('your.yaml'))` for every
+   record and save `G`, `OP`, `H` (stacked over records) to an `.npz` file, with a `meta.csv` holding `cls` (healthy,
+   brb, ber, inner, outer, ball) and `load` for every record.
+4. Run `scripts/run_pigt.py --features your.npz --meta your_meta.csv --out results/your.jsonl` and score it with
+   `scripts/score.py --meta your_meta.csv results/your.jsonl`. The `load5` split puts every fifth load level in
+   each test fold, so the `load` column should hold integer load levels.

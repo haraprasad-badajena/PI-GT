@@ -1,0 +1,32 @@
+# PI-GT on Dataset A with the settings of the paper (Section IV-B; Table S-IV of the supplementary material).
+#   python scripts/run_pigt.py --config configs/pigt_dataset_a.yaml --out results/pigt.jsonl
+# Any command-line option overrides the value given here.
+tag: pigt
+data:
+  features: data/dataset_a/features_9views.npz   # G (138, 9, 19, 8), OP (138, 9, 4), H (138, 9, 106)
+  meta: data/dataset_a/meta.csv                    # cls, load per record
+protocol:
+  split: load5            # load5 (interleaved leave-loads-out) | extrap_lh | extrap_hl | few3 | few6
+  seeds: [0, 1, 2]
+model:
+  d: 64                   # embedding width
+  heads: 4                # attention heads
+  layers: 3               # graph-transformer layers
+  dropout: 0.25
+  residual: true          # operating-point residual, Eq. (15)
+  group_first: true       # group-first decision, Eq. (22)
+  feature_branch: true    # MLP on the 106 global descriptors
+training:
+  members: 3              # ensemble members
+  epochs: 75              # fixed; no test label is used for model selection
+  batch: 16               # views per batch
+  lr: 1.0e-3              # AdamW
+  weight_decay: 1.0e-4
+  input_noise: 0.1        # Gaussian noise added to the standardised node inputs
+  lambda_group: 0.5       # weight of the group cross-entropy, Eq. (23)
+  lambda_contrast: 0.1    # weight of the supervised contrastive loss, Eq. (23)
+  temperature: 0.2        # contrastive temperature, Eq. (24)
+  mlp_width: 128          # feature branch: two hidden layers
+  mlp_dropout: 0.3
+  label_smoothing: 0.05
+  threads: 1              # CPU threads (one thread reproduces the logs exactly)

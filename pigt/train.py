@@ -12,6 +12,12 @@ from .model import PIGT, FeatureMLP, GROUPS
 
 GROUP_OF = np.array(GROUPS)
 
+# hyperparameters of the paper (Section IV-B and Table S-IV of the supplementary material)
+DEFAULT_HP = dict(d=64, heads=4, layers=3, dropout=0.25,            # graph transformer
+                  batch=16, lr=1e-3, weight_decay=1e-4,             # AdamW, fixed number of epochs
+                  input_noise=0.1, lambda_group=0.5, temperature=0.2,
+                  mlp_width=128, mlp_dropout=0.3, label_smoothing=0.05)
+
 
 def view_index(records, V):
     """Row indices of all views of the given records in a (n_records * V, ...) array."""
@@ -100,7 +106,8 @@ def adjacency_batch(n):
     return W
 
 
-def train_graph_transformer(m, X, idx, yy, epochs, rng, lambda_c=0.1, lambda_g=0.5, noise=0.1, batch=16, lr=1e-3, wd=1e-4, Wd=None):
+def train_graph_transformer(m, X, idx, yy, epochs, rng, lambda_c=0.1, lambda_g=0.5, noise=0.1, batch=16, lr=1e-3, wd=1e-4,
+                            temperature=0.2, Wd=None):
     """Loss of Eq. (23): -log p(c|z) + lambda_g CE(u, g) + lambda_c L_sc; Gaussian input noise; AdamW, fixed epochs."""
     Wd = adjacency_batch(len(X)) if Wd is None else Wd
     opt = torch.optim.AdamW(m.parameters(), lr, weight_decay=wd)
@@ -112,7 +119,7 @@ def train_graph_transformer(m, X, idx, yy, epochs, rng, lambda_c=0.1, lambda_g=0
             yb = torch.tensor(yy[b])
             loss = F.nll_loss(out, yb) + (lambda_g if m.group_first else 0) * F.cross_entropy(m.glogits, torch.tensor(GROUP_OF[yy[b]]))
             if lambda_c:
-                loss = loss + lambda_c * supcon_loss(m.z, yb)
+                loss = loss + lambda_c * supcon_loss(m.z, yb, temperature)
             opt.zero_grad(); loss.backward(); opt.step()
     return m
 
@@ -131,7 +138,7 @@ def train_feature_mlp(mlp, H, idx, yy, epochs, rng, batch=16, lr=1e-3, wd=1e-4, 
 # ------------------------------------------------------------------ PI-GT on one split
 def fit_predict(G, OP, H, y, train, test, seed, members=3, epochs=75, feature_branch=True, residual=True,
                 group_first=True, lambda_c=0.1, n_classes=6, extra=None, test_sets=None, noise_aware=False,
-                return_models=False):
+                return_models=False, hp=None):
     """Train PI-GT on the records `train` and predict the records `test`, Eq. (25).
 
     G, OP, H: features of all records, shapes (n, V, 19, 8), (n, V, 4), (n, V, 106); y: (n,) labels.
@@ -143,8 +150,10 @@ def fit_predict(G, OP, H, y, train, test, seed, members=3, epochs=75, feature_br
            they are normalised with the clean training-fold statistics and predicted on `test`.
     noise_aware: train on random draws over the clean data and the test_sets versions of the training records
            (noise-aware training of Section IV-G)
+    hp: optional dict of hyperparameters overriding the defaults of the paper (DEFAULT_HP)
     Returns predicted classes for `test` (dict per test set if test_sets is given) and, if return_models, the
     trained members."""
+    hp = {**DEFAULT_HP, **(hp or {})}
     n, V = G.shape[:2]
     yy = np.repeat(y, V)
     X, st = graph_inputs(G, OP, train, y, residual=residual)
@@ -167,12 +176,17 @@ def fit_predict(G, OP, H, y, train, test, seed, members=3, epochs=75, feature_br
     models = []
     for j in range(members):
         torch.manual_seed(seed * 10 + j)
-        m = PIGT(X.shape[-1], N_NODES, n_classes, np.zeros((N_NODES, N_NODES), np.float32), MASK, NODE_TYPES, group_first=group_first)
-        m = train_graph_transformer(m, X, idx, yy, epochs, rng, lambda_c=lambda_c, Wd=Wd); m.eval()
+        m = PIGT(X.shape[-1], N_NODES, n_classes, np.zeros((N_NODES, N_NODES), np.float32), MASK, NODE_TYPES,
+                 d=hp['d'], H=hp['heads'], L=hp['layers'], drop=hp['dropout'], group_first=group_first)
+        m = train_graph_transformer(m, X, idx, yy, epochs, rng, lambda_c=lambda_c, lambda_g=hp['lambda_group'],
+                                    noise=hp['input_noise'], batch=hp['batch'], lr=hp['lr'], wd=hp['weight_decay'],
+                                    temperature=hp['temperature'], Wd=Wd); m.eval()
         mlp = None
         if feature_branch:
             torch.manual_seed(seed * 10 + j + 500)
-            mlp = train_feature_mlp(FeatureMLP(Hx.shape[-1], n_classes), Hx, idx, yy, epochs, rng); mlp.eval()
+            mlp = train_feature_mlp(FeatureMLP(Hx.shape[-1], n_classes, d=hp['mlp_width'], drop=hp['mlp_dropout']), Hx, idx, yy,
+                                    epochs, rng, batch=hp['batch'], lr=hp['lr'], wd=hp['weight_decay'],
+                                    smoothing=hp['label_smoothing']); mlp.eval()
         with torch.no_grad():
             for k, (Xk, Hk) in sets.items():                              # Eq. (25): sum of log-probabilities
                 out = lp[k] + m(Xk[te], Wte).view(len(test), V, -1).mean(1)

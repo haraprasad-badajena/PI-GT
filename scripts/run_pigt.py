@@ -12,6 +12,9 @@ Examples
   python scripts/run_pigt.py --no-residual --tag no_residual --out results/abl.jsonl
   python scripts/run_pigt.py --members 1 --no-feature-branch --tag gt_only --out results/abl.jsonl
 
+  # everything from a configuration file (command-line options override it)
+  python scripts/run_pigt.py --config configs/pigt_dataset_a.yaml --out results/pigt.jsonl
+
 Splits (load l of record, class c):
   load5      5 folds, test loads l mod 5 == k (no training record of any class from a test load)
   extrap_lh  train on loads 0-11, test on 12-22;   extrap_hl  train on loads 11-22, test on 0-10
@@ -24,7 +27,7 @@ import pandas as pd
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-from pigt.train import fit_predict, residual_rows, view_index          # noqa: E402
+from pigt.train import DEFAULT_HP, fit_predict, residual_rows, view_index          # noqa: E402
 
 CLASSES = ['healthy', 'brb', 'ber', 'inner', 'outer', 'ball']
 
@@ -74,7 +77,16 @@ def main():
     ap.add_argument('--dt-meta', default='', help='CSV with a cls column for the DT runs')
     ap.add_argument('--tag', default='pigt')
     ap.add_argument('--threads', type=int, default=1)
+    hp = ap.add_argument_group('hyperparameters (defaults: the paper)')
+    for k, v in DEFAULT_HP.items():
+        hp.add_argument('--' + k.replace('_', '-'), dest=k, type=type(v), default=v)
+    hp.add_argument('--lambda-contrast', dest='lambda_contrast', type=float, default=0.1)
+    ap.add_argument('--config', default='', help='YAML run configuration (configs/pigt_*.yaml); options given here override it')
     ap.add_argument('--out', required=True)
+    pre, _ = ap.parse_known_args()
+    if pre.config:
+        from pigt.config import run_defaults
+        ap.set_defaults(**run_defaults(pre.config))
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
 
@@ -107,8 +119,9 @@ def main():
                     extra = {k: v[keep] for k, v in dt.items()}
                 pred = fit_predict(G, OP, H, y, tr, te, seed, members=a.members, epochs=a.epochs,
                                    feature_branch=not a.no_feature_branch, residual=not a.no_residual,
-                                   group_first=not a.no_group, lambda_c=0.0 if a.no_supcon else 0.1,
-                                   extra=extra, test_sets=test_sets, noise_aware=a.noise_aware)
+                                   group_first=not a.no_group, lambda_c=0.0 if a.no_supcon else a.lambda_contrast,
+                                   extra=extra, test_sets=test_sets, noise_aware=a.noise_aware,
+                                   hp={k: getattr(a, k) for k in DEFAULT_HP})
                 preds = pred if isinstance(pred, dict) else {'clean': pred}
                 for snr, p in preds.items():
                     rec = dict(method=a.tag, split=a.split + ('_naug' if a.noise_aware else ''), snr=snr, seed=seed, fold=fold, te=te.tolist(), pred=np.asarray(p).tolist())

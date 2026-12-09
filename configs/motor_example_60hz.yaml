@@ -1,0 +1,13 @@
+# Example for another machine: four-pole motor at 60 Hz, current resampled to 2 kHz.
+# Also set F1_NOMINAL = 60.0 in pigt/graph.py (it links each harmonic node to its band).
+motor:
+  fs: 2000.0
+  view_len: 4096
+  nfft: 32768
+  f1_range: [55.0, 65.0]
+  fr_grid: [28.0, 29.99, 0.02]    # around the rated speed (about 1750 r/min)
+  pole_pairs: 2
+  bearing_factors: {FTF: 0.398, 2BSF: 4.714, BPFO: 3.585, BPFI: 5.415}   # replace with your bearing's factors
+  line_tol_hz: 0.25
+  floor_halfwidth_hz: 5.0
+  supply_hz: 60.0

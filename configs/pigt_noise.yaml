@@ -1,0 +1,21 @@
+# Noise robustness (Section IV-G): the clean-trained model is tested on noisy copies of the test records at
+# 40, 30, 20 and 10 dB SNR. Set noise_aware: true to train on random draws over the clean and noisy versions.
+#   python scripts/run_pigt.py --config configs/pigt_noise.yaml --out results/noise.jsonl
+tag: pigt
+data:
+  features: data/dataset_a/features_9views.npz
+  meta: data/dataset_a/meta.csv
+noise:
+  noise_aware: false
+  test_sets:                                       # keep this order (40, 30, 20, 10) for noise-aware training
+    "40": data/dataset_a/noisy/features_9views_snr40.npz
+    "30": data/dataset_a/noisy/features_9views_snr30.npz
+    "20": data/dataset_a/noisy/features_9views_snr20.npz
+    "10": data/dataset_a/noisy/features_9views_snr10.npz
+protocol:
+  split: load5
+  seeds: [0, 1, 2]
+training:
+  members: 3
+  epochs: 75
+  threads: 1

@@ -1,0 +1,17 @@
+# PI-GT with digital-twin/measurement fusion (Section IV-D): one DT view per measured training view, balanced over
+# the classes; every DT run is referred to the DT's own healthy runs before fusion.
+#   python scripts/run_pigt.py --config configs/pigt_dataset_a_dt.yaml --out results/pigt_dt.jsonl
+tag: pigt_dt
+data:
+  features: data/dataset_a/features_9views.npz
+  meta: data/dataset_a/meta.csv
+digital_twin:
+  features: data/digital_twin/features_9views.npz  # 138 DT runs x 3 phases = 414 records, 9 views
+  meta: data/digital_twin/meta.csv
+protocol:
+  split: load5
+  seeds: [0, 1, 2]
+training:
+  members: 3
+  epochs: 75
+  threads: 1

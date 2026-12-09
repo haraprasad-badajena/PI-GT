@@ -6,7 +6,7 @@ __pycache__/
 venv/
 .DS_Store
 Thumbs.db
-# local run outputs (the logs of the paper are under results/dataset_a/)
+# trained models and local run outputs (the logs of the paper are under results/dataset_a/)
+models/
 results/*.jsonl
 results/*.csv
-!results/dataset_a/

@@ -20,22 +20,28 @@ related nodes. (d) Attention pooling, group-first decision, feature branch and a
 
 ## Contents
 
+| Part of the method | Where |
+|---|---|
+| Physics-based features and fault-signature frequencies | `pigt/features.py`, `pigt/signatures.py`, `scripts/signature_table.py` |
+| Digital twin: features of the DT runs and DT-measurement fusion | `scripts/extract_dt_features.py`, `data/digital_twin/`, `configs/pigt_dataset_a_dt.yaml` |
+| Graph construction (19 nodes, 43 edges, attention mask) | `pigt/graph.py`, [`docs/graph_construction.md`](docs/graph_construction.md) |
+| Graph-transformer architecture | `pigt/model.py` |
+| Training and testing under the protocols of the paper | `pigt/train.py`, `scripts/run_pigt.py` |
+| Fault-classification pipeline for new recordings | `pigt/pipeline.py`, `scripts/train_final.py`, `scripts/classify.py` |
+| Evaluation metrics and plotting | `pigt/metrics.py`, `scripts/score.py`, `scripts/plot_results.py`, `figures/` |
+| Data and download instructions | `data/README.md` |
+| Configuration and reproducibility | `configs/*.yaml`, [Reproducing the paper](#reproducing-the-paper), `results/dataset_a/` |
+
 ```
-pigt/                     the method
-  features.py             spectral front end: harmonic fit, residual spectrum, slip, 19 x 8 node features (Table I)
-  graph.py                physics graph: node order and types, the 43 edges, attention mask
-  model.py                graph transformer (physics-restricted attention), group-first head, feature-branch MLP
-  train.py                operating-point residual, standardisation, losses, training, ensemble prediction
-scripts/
-  run_pigt.py             train and test under the protocols of the paper (interleaved, extrapolation, few-shot, noise, DT fusion)
-  score.py                tasks T1-T4 and accuracy from run logs (mean and SD over seeds)
-  prepare_dataset_a.py    raw oscilloscope exports -> harmonised records -> features (raw data not public)
-  make_noisy_features.py  noisy test copies of a record set
-  demo_synthetic.py       one-minute smoke test on synthetic currents, no data needed
-data/dataset_a/           processed features of Dataset A (138 records, 9 views), metadata, noisy test copies
-results/dataset_a/        run logs (predictions per seed and fold) behind every Dataset A number in the paper
-paper_code/               the research scripts as they were run for the paper, including the 14 compared methods
-docs/architecture.png
+pigt/          features.py  signatures.py  graph.py  model.py  train.py  pipeline.py  metrics.py  config.py
+scripts/       run_pigt.py  score.py  plot_results.py  train_final.py  classify.py  signature_table.py
+               prepare_dataset_a.py  extract_dt_features.py  make_noisy_features.py  demo_synthetic.py
+configs/       pigt_dataset_a.yaml  pigt_dataset_a_dt.yaml  pigt_noise.yaml  motor_dataset_a.yaml  motor_example_60hz.yaml
+data/          dataset_a/ (features of 138 records, metadata, noisy copies)   digital_twin/ (features of 414 DT records)
+results/       dataset_a/ (run logs behind every Dataset A number of the paper, scores per seed)
+figures/       confusion matrix, per-class recall, noise robustness and ablation drawn from the logs
+paper_code/    the research scripts as they were run for the paper, including the 14 compared methods
+docs/          architecture.png, graph_construction.md
 ```
 
 ## Installation
@@ -54,20 +60,34 @@ PyTorch on the CPU is enough; a run of the full protocol takes about 75 min on o
 ## Quick start
 
 ```bash
-# smoke test on synthetic currents (about 1 min)
+# smoke test on synthetic currents (about 1 min, no data needed)
 python scripts/demo_synthetic.py
 
-# PI-GT on Dataset A, seed 0, first fold of the interleaved protocol (about 5 min on one CPU thread)
-python scripts/run_pigt.py --seeds 0 --folds 0 --out results/check.jsonl
+# fault-signature frequencies of an operating point (Eqs. (10)-(12))
+python scripts/signature_table.py --f1 50 --speed 1460
 
-# the full protocol of the paper: 5 folds x 3 seeds, 3 members each
-python scripts/run_pigt.py --out results/pigt.jsonl
+# PI-GT on Dataset A, seed 0, first fold of the interleaved protocol (about 5 min on one CPU thread)
+python scripts/run_pigt.py --config configs/pigt_dataset_a.yaml --seeds 0 --folds 0 --out results/check.jsonl
+
+# the full protocol of the paper (5 folds x 3 seeds, 3 members each; about 75 min on one thread)
+python scripts/run_pigt.py --config configs/pigt_dataset_a.yaml --out results/pigt.jsonl
 python scripts/score.py results/pigt.jsonl
+
+# with digital-twin/measurement fusion, and the noise test
+python scripts/run_pigt.py --config configs/pigt_dataset_a_dt.yaml --out results/pigt_dt.jsonl
+python scripts/run_pigt.py --config configs/pigt_noise.yaml --out results/noise.jsonl
+
+# figures from the logs of the paper (into figures/)
+python scripts/plot_results.py all
+
+# train once on all records and classify a new recording (one phase current, here sampled at 10 kHz)
+python scripts/train_final.py --out models/pigt_dataset_a.pt
+python scripts/classify.py --model models/pigt_dataset_a.pt --fs 10000 my_recording.csv
 ```
 
-`run_pigt.py --help` lists the other protocols and the ablation switches (`--no-residual`, `--no-group`,
-`--no-supcon`, `--no-feature-branch`, `--members`), the noise test (`--noisy`), noise-aware training
-(`--noise-aware`) and DT-measurement fusion (`--dt`).
+Every option of a config file can be overridden on the command line; `run_pigt.py --help` lists the protocols
+(`--split load5 | extrap_lh | extrap_hl | fewN`), the ablation switches (`--no-residual`, `--no-group`,
+`--no-supcon`, `--no-feature-branch`, `--members`) and all hyperparameters.
 
 ## Reproducing the paper
 
@@ -85,6 +105,9 @@ python scripts/score.py results/dataset_a/*.jsonl
 | Fig. 9, noise robustness | `res_ext_pigt.jsonl` (clean-trained), `res_ext_naug.jsonl` (noise-aware) |
 | Table III (lower part), training on DT records | `res_transfer.jsonl` |
 | Fig. 6 and Table III (upper part), signature verification | `audit_dso.csv` |
+
+`python scripts/plot_results.py all` draws the confusion matrix, per-class recall, noise curves and ablation of
+these logs into `figures/`.
 
 Main results on Dataset A (interleaved leave-loads-out protocol, mean over three seeds, %):
 
@@ -104,6 +127,9 @@ SNR (78.3% with noise-aware training).
 
 * `scripts/run_pigt.py --seeds 0` gives predictions identical to the logged run in `res_ext_pigt.jsonl` for all
   138 records (five folds), and with `--noisy` also identical predictions at 40, 30, 20 and 10 dB (fold 0 checked);
+* the same run driven by `--config configs/pigt_dataset_a.yaml` gives the same predictions (seed 0, fold 0 checked);
+* DT-measurement fusion (`--dt data/digital_twin/features_9views.npz`), using the DT features produced by
+  `scripts/extract_dt_features.py`, gives predictions identical to `res_ext_pigtdt.jsonl` (seed 0, fold 0 checked);
 * `scripts/prepare_dataset_a.py` applied to the raw recordings reproduces `data/dataset_a/features_9views.npz`
   bit for bit;
 * noise-aware training (`--noise-aware`) agrees exactly with the archived scripts in `paper_code/`, but both differ
@@ -122,13 +148,15 @@ operating point and global descriptors of nine views per record), the record lis
 in preprocessing; `data/README.md` describes the arrays. The raw current recordings are not included in this
 repository.
 
+**Digital twin.** `data/digital_twin/` holds the features of the 50-Hz runs of the coupled-circuit DT of the
+test motor (138 runs, three phases each, 414 records), extracted with `scripts/extract_dt_features.py`; they
+reproduce the DT-measurement fusion of the paper. The DT simulator itself and its raw outputs are not part of this
+repository.
+
 **Public benchmarks** used in the paper: Paderborn bearing dataset (Dataset B,
 <https://mb.uni-paderborn.de/kat/forschung/kat-datacenter/bearing-datacenter>) and the broken-rotor-bar database of
-Treml *et al.* (Dataset C, IEEE DataPort, doi:10.21227/fmnm-bn95). Their processing settings are given in the
-supplementary material of the article.
-
-**Digital twin.** The coupled-circuit DT of Section II (MATLAB) is not part of this release; `res_ext_pigtdt.jsonl`
-and `res_transfer.jsonl` hold the runs that use it.
+Treml *et al.* (Dataset C, IEEE DataPort, doi:10.21227/fmnm-bn95). They are not redistributed; `data/README.md`
+gives the steps to run PI-GT on them or on your own recordings.
 
 ## Using PI-GT on another machine
 

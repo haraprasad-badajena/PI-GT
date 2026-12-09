@@ -1,0 +1,13 @@
+# Spectral front end for Dataset A (pigt.features.MotorConfig): 22-kW, 415-V, 4-pole ABB motor at 50 Hz,
+# bearings 6309/6310, currents resampled to 1666.7 Hz.
+motor:
+  fs: 1666.6666666666667      # sampling rate of the harmonised current, Hz
+  view_len: 4096              # samples per view (2.46 s)
+  nfft: 32768                 # zero-padded FFT length of the residual spectrum
+  f1_range: [45.0, 55.0]      # supply-frequency search range, Hz
+  fr_grid: [22.5, 24.99, 0.02]  # rotor-frequency search grid (start, stop, step), Hz
+  pole_pairs: 2
+  bearing_factors: {FTF: 0.3805, 2BSF: 3.936, BPFO: 3.042, BPFI: 4.9575}   # defect frequency / fr
+  line_tol_hz: 0.25
+  floor_halfwidth_hz: 5.0
+  supply_hz: 50.0
